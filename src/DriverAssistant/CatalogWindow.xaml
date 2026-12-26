@@ -7,15 +7,19 @@
    <DataTemplate x:Key="PackageRow">
     <Grid Margin="12,10" ToolTip="{Binding Message}">
      <Grid.ColumnDefinitions>
-     <ColumnDefinition Width="*"/><ColumnDefinition Width="116"/><ColumnDefinition Width="94"/><ColumnDefinition Width="76"/><ColumnDefinition Width="66"/>
+     <ColumnDefinition Width="5*"/>
+     <ColumnDefinition Width="1.7*" MinWidth="78"/>
+     <ColumnDefinition Width="1.4*" MinWidth="83"/>
+     <ColumnDefinition Width="1.1*" MinWidth="60"/>
+     <ColumnDefinition Width="62"/>
     </Grid.ColumnDefinitions>
-     <StackPanel>
-      <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-      <TextBlock Text="{Binding Message}" Margin="0,4,8,0" FontSize="12" Foreground="#536B80" TextWrapping="Wrap"/>
+     <StackPanel Margin="0,0,6,0">
+      <TextBlock Text="{Binding Heading}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock Text="{Binding Message}" Margin="0,5,0,0" FontSize="12" Foreground="#536B80" TextWrapping="Wrap"/>
      </StackPanel>
-     <TextBlock Grid.Column="1" Text="{Binding Version}" TextWrapping="Wrap"/>
-     <TextBlock Grid.Column="2" Text="{Binding Date}" TextWrapping="Wrap"/>
-     <TextBlock Grid.Column="3" Text="{Binding Size}" TextWrapping="Wrap"/>
+     <TextBlock Grid.Column="1" Margin="0,0,6,0" Text="{Binding Version}" TextWrapping="Wrap"/>
+     <TextBlock Grid.Column="2" Margin="0,0,6,0" Text="{Binding Date}" TextWrapping="Wrap"/>
+     <TextBlock Grid.Column="3" Margin="0,0,6,0" Text="{Binding Size}" TextWrapping="Wrap"/>
      <TextBlock Grid.Column="4" Text="{Binding Source}" Foreground="#08786F"/>
     </Grid>
    </DataTemplate>
@@ -38,22 +42,27 @@
     <Border DockPanel.Dock="Top" Background="#EDF3F8" CornerRadius="10,10,0,0" Padding="12,10,29,10">
      <Grid TextElement.Foreground="#455F76">
       <Grid.ColumnDefinitions>
-     <ColumnDefinition Width="*"/><ColumnDefinition Width="116"/><ColumnDefinition Width="94"/><ColumnDefinition Width="76"/><ColumnDefinition Width="66"/>
+     <ColumnDefinition Width="5*"/>
+     <ColumnDefinition Width="1.7*" MinWidth="78"/>
+     <ColumnDefinition Width="1.4*" MinWidth="83"/>
+     <ColumnDefinition Width="1.1*" MinWidth="60"/>
+     <ColumnDefinition Width="62"/>
     </Grid.ColumnDefinitions>
       <TextBlock Text="设备 / 型号"/><TextBlock Grid.Column="1" Text="版本"/><TextBlock Grid.Column="2" Text="更新日期"/>
       <TextBlock Grid.Column="3" Text="大小"/><TextBlock Grid.Column="4" Text="来源"/>
      </Grid>
     </Border>
     <Grid ClipToBounds="True">
-     <ListBox Name="Results" Foreground="#20394B" FontSize="13" SizeChanged="FitGuide" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible" VirtualizingPanel.ScrollUnit="Pixel">
+     <ListBox Name="Results" AutomationProperties.Name="候选驱动包" Foreground="#20394B" FontSize="13" SizeChanged="FitGuide" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible" VirtualizingPanel.ScrollUnit="Pixel">
       <ListBox.ItemContainerStyle>
        <Style TargetType="ListBoxItem">
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-         <Border Name="Row" BorderBrush="#F1F5F9" BorderThickness="0,0,0,1" Background="White">
+         <Border Name="Row" BorderBrush="#E4ECF1" BorderThickness="0,0,0,1" Background="White">
           <ContentPresenter ContentTemplate="{StaticResource PackageRow}"/>
          </Border>
          <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#EFF5FB"/></Trigger>
+          <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="#08786F"/></Trigger>
           <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#DDF5F1"/></Trigger>
          </ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>

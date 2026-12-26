@@ -9,9 +9,16 @@
 <DockPanel>
 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
 <Button Content="重新扫描" Click="Refresh" Name="Rescan" Style="{StaticResource Scan}"/>
-<Button Content="⚙" FontSize="17" ToolTip="设置" Click="SettingsClick"/>
+<Button Content="设置" AutomationProperties.Name="设置" FontSize="14" ToolTip="设置" Click="SettingsClick"/>
 </StackPanel>
-<Border Background="#E4FAF6" CornerRadius="10" Padding="3" Margin="0,0,12,0"><Image Width="36" Height="36" Source="{Binding Icon,RelativeSource={RelativeSource AncestorType=Window}}"/></Border>
+<Viewbox Width="40" Height="40" Margin="0,0,14,0" VerticalAlignment="Center">
+ <Canvas Width="40" Height="40">
+  <Path Stroke="#8DF2DC" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+        Data="M12,1 V6 M20,1 V6 M28,1 V6 M12,34 V39 M20,34 V39 M28,34 V39 M1,12 H6 M1,20 H6 M1,28 H6 M34,12 H39 M34,20 H39 M34,28 H39"/>
+  <Rectangle Canvas.Left="6" Canvas.Top="6" Width="28" Height="28" RadiusX="6" RadiusY="6" Stroke="#8DF2DC" StrokeThickness="2"/>
+  <Path Stroke="White" StrokeThickness="3" StrokeLineJoin="Round" Data="M12,20 L18,26 L28,14"/>
+ </Canvas>
+</Viewbox>
 <StackPanel><TextBlock Foreground="White" FontWeight="Bold" FontSize="21" Text="驱动助手"/>
 <TextBlock Foreground="#C4DCE8" Name="Summary" FontSize="13" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
 </DockPanel></Border>
@@ -30,16 +37,16 @@
 <ComboBox Name="Scope" Width="114" DockPanel.Dock="Right" Padding="9,7" Margin="8,0" SelectedIndex="0" SelectionChanged="Filter">
 <ComboBoxItem>全部设备</ComboBoxItem><ComboBoxItem>驱动缺失</ComboBoxItem><ComboBoxItem>驱动异常</ComboBoxItem><ComboBoxItem>可更新</ComboBoxItem><ComboBoxItem>已禁用</ComboBoxItem><ComboBoxItem>正常设备</ComboBoxItem><ComboBoxItem>已选择</ComboBoxItem><ComboBoxItem>网络设备</ComboBoxItem><ComboBoxItem>待确认</ComboBoxItem>
 </ComboBox>
-<Grid><TextBox Name="Search" Padding="10,7" TextChanged="Filter" BorderBrush="#D0DFEB"/>
-<TextBlock Text="搜索设备、类别、硬件 ID 或厂商" VerticalAlignment="Center" Margin="11,0" Foreground="#617888" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Search}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
+<Grid><TextBox Name="Search" AutomationProperties.Name="搜索设备" Style="{StaticResource DeviceSearch}" TextChanged="Filter"/>
+<TextBlock Text="搜索设备、类别、硬件 ID 或厂商" VerticalAlignment="Center" Margin="36,0,8,0" Foreground="#526B7C" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Search}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
 </DockPanel>
 <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
 <Button DockPanel.Dock="Right" Content="安装所选驱动" Style="{StaticResource Primary}" Name="Install" Click="Online"/>
 <Button DockPanel.Dock="Right" Content="查找驱动包" Click="OpenCatalog" ToolTip="按硬件型号搜索微软官方目录，按需另存 CAB"/>
-<TextBlock Name="Foot" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#405872"/>
+<TextBlock Name="Foot" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#405872"/>
 </DockPanel>
 <ProgressBar Height="4" DockPanel.Dock="Bottom" Name="Progress" Visibility="Collapsed" Foreground="#08786F"/>
-<DataGrid Name="Table" AutoGenerateColumns="False" CanUserSortColumns="False" CanUserReorderColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EDF2F7" ColumnHeaderHeight="38" VirtualizingPanel.ScrollUnit="Item" ScrollViewer.CanContentScroll="True" RowHeight="40" Background="White" IsReadOnly="True" SelectionMode="Single" HorizontalScrollBarVisibility="Auto">
+<DataGrid Name="Table" Foreground="#20394B" AutoGenerateColumns="False" CanUserSortColumns="False" CanUserReorderColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EDF2F7" ColumnHeaderHeight="38" VirtualizingPanel.ScrollUnit="Item" ScrollViewer.CanContentScroll="True" RowHeight="40" Background="White" IsReadOnly="True" SelectionMode="Single" HorizontalScrollBarVisibility="Auto">
 <DataGrid.Resources>
 <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#DEF4F1"/>
 <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#163F46"/>
@@ -48,7 +55,7 @@
 <DataGrid.CellStyle><Style TargetType="DataGridCell"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="6,0"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter></Style></DataGrid.CellStyle>
 <DataGrid.Columns>
 <DataGridTemplateColumn Width="48">
-<DataGridTemplateColumn.Header><CheckBox Name="SelectAllButton" Margin="10,0,0,0" ToolTip="全选或取消当前筛选结果" Click="SelectShown"/></DataGridTemplateColumn.Header>
+<DataGridTemplateColumn.Header><CheckBox Name="SelectAllButton" AutomationProperties.Name="全选当前筛选结果" Margin="10,0,0,0" ToolTip="全选或取消当前筛选结果" Click="SelectShown"/></DataGridTemplateColumn.Header>
 <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox HorizontalAlignment="Center" IsChecked="{Binding Checked,Mode=OneWay}" Click="SelectRow"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
 </DataGridTemplateColumn>
 <DataGridTemplateColumn Header="设备名称" Width="3*" MinWidth="196">

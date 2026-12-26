@@ -3,9 +3,22 @@
  <Setter Property="Height" Value="36"/><Setter Property="Padding" Value="13,0"/><Setter Property="Margin" Value="4,0"/>
  <Setter Property="Cursor" Value="Hand"/><Setter Property="BorderBrush" Value="#D6DFE8"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-  <Border CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+  <Border Name="Chrome" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
   </Border>
+  <ControlTemplate.Triggers>
+   <Trigger Property="IsKeyboardFocused" Value="True">
+    <Setter TargetName="Chrome" Property="BorderBrush" Value="#12605C"/>
+    <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
+   </Trigger>
+   <MultiTrigger>
+    <MultiTrigger.Conditions>
+     <Condition Property="IsKeyboardFocused" Value="True"/>
+     <Condition Property="Foreground" Value="White"/>
+    </MultiTrigger.Conditions>
+    <Setter TargetName="Chrome" Property="BorderBrush" Value="#99F6E4"/>
+   </MultiTrigger>
+  </ControlTemplate.Triggers>
  </ControlTemplate></Setter.Value></Setter>
  <Setter Property="Foreground" Value="#203E50"/><Setter Property="Background" Value="White"/>
  <Style.Triggers>
@@ -81,6 +94,7 @@
      <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Outline" Property="BorderBrush" Value="#0D9488"/></Trigger></ControlTemplate.Triggers>
     </ControlTemplate></ToggleButton.Template>
    </ToggleButton>
+   <Border Name="FocusRing" CornerRadius="7" IsHitTestVisible="False" BorderThickness="2"/>
    <ContentPresenter IsHitTestVisible="False" Margin="12,0,28,0" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}"/>
    <Popup Name="PART_Popup" AllowsTransparency="True" HorizontalOffset="-8" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False">
     <Border MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}" Margin="8" Padding="4" Background="White" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8">
@@ -89,6 +103,9 @@
   </Border>
    </Popup>
   </Grid>
+  <ControlTemplate.Triggers>
+   <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="FocusRing" Property="BorderBrush" Value="#12605C"/></Trigger>
+  </ControlTemplate.Triggers>
  </ControlTemplate></Setter.Value></Setter>
 </Style>
 <Style x:Key="TrackSpace" TargetType="RepeatButton">
@@ -115,5 +132,25 @@
   </Trigger></ControlTemplate.Triggers>
  </ControlTemplate></Setter.Value></Setter>
  <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Width" Value="Auto"/><Setter Property="Height" Value="12"/></Trigger></Style.Triggers>
+</Style>
+<Style x:Key="DeviceSearch" TargetType="TextBox">
+ <Setter Property="Height" Value="36"/>
+ <Setter Property="VerticalContentAlignment" Value="Center"/>
+ <Setter Property="Foreground" Value="#203E50"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+  <Grid>
+   <Border Name="Frame" CornerRadius="7" Background="White" BorderThickness="1" BorderBrush="#D6DFE8"/>
+   <Path Margin="12,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"
+         Stroke="#496775" StrokeThickness="1.6" Data="M12,6.5 A5.5,5.5 0 1 1 1,6.5 A5.5,5.5 0 1 1 12,6.5 M10,10 L15,15"/>
+   <ScrollViewer Name="PART_ContentHost" Margin="34,1,8,1"/>
+  </Grid>
+  <ControlTemplate.Triggers>
+   <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#679993"/></Trigger>
+   <Trigger Property="IsKeyboardFocusWithin" Value="True">
+    <Setter TargetName="Frame" Property="BorderBrush" Value="#08786F"/>
+    <Setter TargetName="Frame" Property="BorderThickness" Value="2"/>
+   </Trigger>
+  </ControlTemplate.Triggers>
+ </ControlTemplate></Setter.Value></Setter>
 </Style>
 </ResourceDictionary>

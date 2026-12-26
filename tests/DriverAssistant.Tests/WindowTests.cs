@@ -56,6 +56,7 @@ public class WindowTests{
                 using var output=File.Create(path);
                 png.Save(output);
             }
+            Assert.IsType<ScrollViewer>(search.Template.FindName("PART_ContentHost",search));
             var scope=(ComboBox)w.FindName("Scope");
             Assert.Equal(9,scope.Items.Count);
             Assert.NotNull(scope.Template.FindName("PART_Popup",scope));
@@ -90,11 +91,22 @@ public class WindowTests{
             empty.Visibility=Visibility.Collapsed;
             for(int i=0;i<12;i++)
                 list.Items.Add(new ListBoxItem{Content=new {
-                    Heading="无线网络适配器  ·  供核对",Message="示例设备 "+i+"  ·  演示数据",
-                    Version="23.10.0.1",Date="2025/10/12",Size="14 MB",Source="微软目录"}});
+                    Heading="无线网络适配器  ·  供核对",Message="示例设备 "+i+"  ·  演示数据\nPCI\\VEN_8086&DEV_1234",
+                    Version="23.100.100.1234",Date="2025/10/12",Size="14 MB",Source="微软目录"}});
             list.SelectedIndex=0;
             ((Button)catalog.FindName("SavePackage")).IsEnabled=true;
             ((Button)catalog.FindName("DetailsButton")).IsEnabled=true;
+            Render("catalog-narrow",520,410);
+            static IEnumerable<Grid> Grids(DependencyObject root){
+                for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++){
+                    var child=VisualTreeHelper.GetChild(root,i);
+                    if(child is Grid grid && grid.ColumnDefinitions.Count==5)yield return grid;
+                    foreach(var nested in Grids(child))yield return nested;
+                }
+            }
+            var columns=Grids(content).ToArray();
+            Assert.True(columns.Length>=2);
+            Assert.All(columns,g=>Assert.True(g.ColumnDefinitions[0].ActualWidth>=g.ActualWidth/3));
             Render("catalog-results",860,530);
             Assert.NotNull(list.ItemContainerGenerator.ContainerFromIndex(0));
             catalog.Close();
