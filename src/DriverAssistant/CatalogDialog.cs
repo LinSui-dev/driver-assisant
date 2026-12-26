@@ -9,14 +9,13 @@ public partial class MainWindow
         var devices=Chosen;
         if(devices.Length==0 && Table.SelectedItem is ViewRow row)devices=row.Members;
         if(devices.Length==0){Notice.Text="请勾选需要查找驱动包的设备，或点选一行。";return;}
-        var groups=devices.GroupBy(d=>string.Join("|",d.Hardware),StringComparer.OrdinalIgnoreCase).ToArray();
-        var supported=groups.Where(g=>DriverCatalog.Keys(g.First()).Length>0).ToList();
-        if(supported.Count==0){
-            MessageBox.Show(this,"所选设备没有可用于目录检索的型号 ID，或属于固件。部分处理器、虚拟设备和系统组件由 Windows 提供内置驱动。可通过“更多”手动查看支持页。","查找驱动包");
+        var plan=new CatalogPlan(devices,rows);
+        if(plan.Groups.Length==0){
+            Report("无需检索驱动包",plan.Preview,false);
             return;
         }
         var dialog=new CatalogWindow{Owner=this,Icon=Icon,Width=Math.Min(880,ActualWidth),Height=Math.Min(580,ActualHeight)};
-        dialog.Info.Text=$"已选 {devices.Length} 个实例（含隐藏项），可查 {supported.Count} 组型号。搜索只向微软提交硬件型号 ID，不提交序列号。每组最多列出 3 个候选，限目录首屏。候选仅供下载，版本更高不代表适合替换。";
+        dialog.Info.Text=plan.Preview+"\n仅提交型号 ID，不提交序列号。每型号最多列出目录首屏的 3 个候选，仅供下载，版本更高不代表适合替换。";
         var list=dialog.Results;
         var status=dialog.Status;
         var bar=dialog.Bar;
@@ -25,7 +24,7 @@ public partial class MainWindow
         var save=dialog.SavePackage;
         var stop=dialog.CancelButton;
         CancellationTokenSource? operation=null;
-        var catalog=new DriverCatalog();
+
         CatalogItem? Current()=>(list.SelectedItem as ListBoxItem)?.Tag as CatalogItem;
         void Controls(){
             search.IsEnabled=operation==null;
@@ -55,36 +54,30 @@ public partial class MainWindow
         list.SelectionChanged+=(_,_)=>Controls();
         search.Click+=async (_,_)=>await Execute(async token=>{
             dialog.EmptyState.Visibility=Visibility.Collapsed;
-            list.Items.Clear();
-            int count=0,matched=0,failed=0;
-            foreach(var group in groups.Except(supported)){
-                foreach(var device in group)device.CatalogSummary="无型号检索";
-                Add(group.First().Name,"不支持型号检索，可能使用系统内置驱动或属于固件。");
-            }
-            foreach(var group in supported){
-                token.ThrowIfCancellationRequested();
-                var d=group.First();
-                status.Text=$"正在查询 {++count}/{supported.Count} · {d.Name}";
-                try{
-                    var matches=await catalog.Find(d,Environment.OSVersion.Version.Build,token);
-                    token.ThrowIfCancellationRequested();
-                    foreach(var device in group)
-                        device.CatalogSummary=matches.Count==0?"目录未命中":$"目录 {matches.Count} 个包";
-                    if(matches.Count==0)Add(d.Name,"本次未找到 ID、平台和系统均匹配的包。可从“更多”查看厂商官网。");
-                    else matched++;
-                    foreach(var (item,id) in matches){
-                        var comparison=string.Join(" / ",group.Select(x=>item.Compare(x.Version)).Distinct());
-                        Add($"{d.Name}  ·  {comparison}",
-                            $"{item.Title}\n{id}",item);
-                    }
-                }catch(Exception ex) when(!token.IsCancellationRequested){
-                    foreach(var device in group)device.CatalogSummary="目录查询失败";
-                    failed++;
-                    Add(d.Name,"查询失败 · "+ex.Message);
+            var pending=plan.Pending();
+            var targets=pending.Length>0 ? pending : plan.Groups;
+            var catalog=new DriverCatalog();
+            try{
+                for(int i=0;i<targets.Length;i++){
+                    var group=targets[i];
+                    status.Text=$"正在查询 {i+1}/{targets.Length} · {group.Members[0].Name}";
+                    await group.Query((d,ct)=>catalog.Find(d,Environment.OSVersion.Version.Build,ct),token);
+                    bar.Value=(double)(i+1)/targets.Length;
                 }
-                bar.Value=(double)count/supported.Count;
+                status.Text=plan.Summary;
+            }finally{
+                list.Items.Clear();
+                foreach(var group in plan.Groups.Where(g=>g.Completed)){
+                    var d=group.Members[0];
+                    if(group.Error!=null)Add(d.Name,"查询失败 · "+group.Error);
+                    else if(group.Matches.Count==0)Add(d.Name,"目录未命中 · 可从“更多”查看厂商官网。");
+                    foreach(var (item,id) in group.Matches){
+                        var comparison=string.Join(" / ",group.Members.Select(x=>item.Compare(x.Version)).Distinct());
+                        Add($"{d.Name}  ·  {comparison}",$"{item.Title}\n{id}",item);
+                    }
+                }
+                search.Content=plan.Groups.Any(g=>!g.Completed)?"继续搜索":plan.Pending().Length>0?"重试失败项":"重新搜索";
             }
-            status.Text=$"有候选 {matched} 组 · 未匹配 {count-matched-failed} 组 · 查询失败 {failed} 组 · 不支持 {groups.Length-count} 组";
         });
         details.Click+=(_,_)=>{
             if(Current() is not {} item)return;

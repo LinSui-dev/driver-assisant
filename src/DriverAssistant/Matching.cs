@@ -62,7 +62,9 @@ public static class Matching
             .ThenByDescending(o=>o.Entry.Contains("/W11/"))
             .ThenByDescending(o=>Version.Parse(o.Version));
     public static string CatalogPage(Device d){
-        var id=d.Hardware.FirstOrDefault(x=>!string.IsNullOrWhiteSpace(x))??d.Name;
+        var reason=DeviceScope.Skip(d);
+        if(reason!="")throw new InvalidOperationException(reason);
+        var id=DriverCatalog.Keys(d)[0];
         return "https://www.catalog.update.microsoft.com/Search.aspx?q="+Uri.EscapeDataString(id);
     }
     public static string DevicePage(Device d){
@@ -121,7 +123,7 @@ public static class BatchRules
     public static Device[] Check(Offer offer,Target[] chosen,IEnumerable<Device> inventory){
         var affected=inventory.Where(offer.Fits).ToArray();
         if(chosen.Length==0 || !chosen.ToHashSet().SetEquals(affected.Select(Target.From)))
-            throw new InvalidOperationException("该更新还影响未选设备，或设备状态已改变。");
+            throw new InvalidOperationException("该更新还影响未选设备，或设备状态已改变。请切换至“全部设备”核查。");
         if(affected.Any(d=>!offer.Eligible(d)||!CanBackup(d)))
             throw new InvalidOperationException("设备不符合更新条件，或原驱动无法备份。");
         return affected;

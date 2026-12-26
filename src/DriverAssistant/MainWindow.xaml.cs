@@ -157,6 +157,13 @@ public partial class MainWindow : Window
         UpdateList();
     }
     void Clear(object s,RoutedEventArgs e){foreach(var d in rows)d.Selected=false;UpdateList();}
+    void ChangeRange(object sender,RoutedEventArgs e){
+        if(Table==null)return;
+        int before=Chosen.Length;
+        UpdateList();
+        int removed=before-Chosen.Length;
+        if(removed>0)Notice.Text=$"切换范围已取消 {removed} 个范围外的勾选。";
+    }
     void Filter(object s,RoutedEventArgs e){if(Table!=null && CategoryLanguage!=null)UpdateList();}
     void Toggle(object sender,RoutedEventArgs e){
         var item=(ViewRow)((FrameworkElement)sender).DataContext;
@@ -173,7 +180,7 @@ public partial class MainWindow : Window
         if(Chosen.Length>1)throw new InvalidOperationException("已勾选多台设备，请点击要查询的设备行。");
         return One();
     }
-    void ShowDetails(Device d)=>MessageBox.Show(this,$"{d.Name}\n{d.Status} · {d.Category}\n当前版本 {d.Version} · {d.Provider}\n自动匹配 {d.Available}\n{d.CatalogSummary}\n{d.SourceInfo}\n\n{d.Detail}","设备详情");
+    void ShowDetails(Device d)=>MessageBox.Show(this,$"{d.Name}\n{DeviceScope.Explain(d,rows)}\n{d.Status} · {d.Category}\n当前版本 {d.Version} · {d.Provider}\n自动匹配 {d.Available}\n{d.CatalogSummary}\n{d.SourceInfo}\n\n{d.Detail}","设备详情");
     async void Details(object s,RoutedEventArgs e)=>await Run(()=>{ShowDetails(Focused());return Task.CompletedTask;});
     async void Support(object s,RoutedEventArgs e)=>await Run(()=>{
         var route=(s as MenuItem)?.Tag as string;
@@ -188,17 +195,22 @@ public partial class MainWindow : Window
     void UpdateList(){
         CategoryLanguage.Content=english?"Class ⇄":"类别 ⇄";
         var query=Search.Text.Trim();
-        visible=rows.Where(x=>(Scope.SelectedIndex switch {
+        var scope=DeviceRange.SelectedIndex==0 ? rows.Where(DeviceScope.Managed).ToList() : rows;
+        if(scope!=rows)
+            foreach(var d in rows.Where(x=>x.Selected && !DeviceScope.Managed(x)))d.Selected=false;
+        visible=scope.Where(x=>(Scope.SelectedIndex switch {
             1=>x.Code==28,2=>x.Code is not (0 or 22 or 28 or -1),3=>x.HasUpdate,
             4=>x.Code==22,5=>x.Status=="正常"&&!x.HasUpdate,6=>x.Selected,7=>x.Network,8=>x.Status=="待确认",_=>true}) &&
             (x.Name+x.Detail+x.Provider+x.Category+Categories.Label(x.Category,false)).Contains(query,StringComparison.OrdinalIgnoreCase)).ToList();
         var display=ViewRow.Build(visible,open,english).ToList();
         Table.ItemsSource=display;
+        EmptyList.Visibility=visible.Count==0 && rows.Count>0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyList.Text=scope.Count==0 ? "当前没有需要单独管理的设备，请在顶栏切换到“全部设备”。" : "没有符合条件的设备，请调整搜索词或筛选条件。";
         SelectAllButton.IsEnabled=visible.Count>0;
         SelectAllButton.IsChecked=ViewRow.Selection(visible);
         Install.IsEnabled=Chosen.Length>0 && !checking;
         var bytes=WorkItem.Plan(rows).Where(x=>x.Reason=="").Sum(x=>x.Package!.Bytes);
-        Summary.Text=$"设备 {rows.Count}     正常 {rows.Count(x=>x.Status=="正常"&&!x.HasUpdate)}     需关注 {rows.Count(x=>x.Status!="正常")}     可更新 {rows.Count(x=>x.HasUpdate)}";
-        Foot.Text=$"显示 {display.Count(x=>x.Child==0)} 组  /  {visible.Count} 个实例    ·    已选 {Chosen.Length} 项（含隐藏项）    ·    预计下载 {SizeText(bytes)}";
+        Summary.Text=$"全机 {rows.Count}     正常 {rows.Count(x=>x.Status=="正常"&&!x.HasUpdate)}     需关注 {rows.Count(x=>x.Status!="正常")}     可更新 {rows.Count(x=>x.HasUpdate)}";
+        Foot.Text=$"显示 {display.Count(x=>x.Child==0)} 组  /  {visible.Count} 个实例    ·    已选 {Chosen.Length}（隐藏 {Chosen.Length-visible.Count(x=>x.Selected)}）    ·    预计下载 {SizeText(bytes)}";
     }
 }

@@ -27,7 +27,9 @@
  </Window.Resources>
  <DockPanel Margin="16" Background="#F4F6F9">
   <Border DockPanel.Dock="Top" Padding="16,12" Background="#E8F1FA" BorderThickness="3,0,0,0" BorderBrush="#6398C0" CornerRadius="4" Margin="0,0,0,12">
+   <ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <TextBlock Name="Info" TextWrapping="Wrap" FontSize="13" Foreground="#435F78" LineHeight="20"/>
+   </ScrollViewer>
   </Border>
   <DockPanel DockPanel.Dock="Bottom" Margin="-4,12,-4,0">
    <Button Name="CancelButton" Content="取消" IsEnabled="False"/>

@@ -8,6 +8,9 @@
 <Border DockPanel.Dock="Top" Background="#164849" Padding="16,12" CornerRadius="12">
 <DockPanel>
 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+<ComboBox Name="DeviceRange" Width="118" Height="36" Margin="0,0,6,0" SelectedIndex="0" SelectionChanged="ChangeRange" AutomationProperties.Name="设备范围">
+ <ComboBoxItem>驱动设备</ComboBoxItem><ComboBoxItem>全部设备</ComboBoxItem>
+</ComboBox>
 <Button Content="重新扫描" Click="Refresh" Name="Rescan" Style="{StaticResource Scan}"/>
 <Button Content="设置" AutomationProperties.Name="设置" FontSize="14" ToolTip="设置" Click="SettingsClick"/>
 </StackPanel>
@@ -35,7 +38,7 @@
 <MenuItem Style="{StaticResource MenuItemRow}" Header="微软目录 · 按设备搜索" Tag="catalog" Click="Support"/><Separator Style="{StaticResource Divider}"/><MenuItem Style="{StaticResource MenuItemRow}" Header="取消全部勾选" Click="Clear"/></ContextMenu></Button.ContextMenu>
 </Button></StackPanel>
 <ComboBox Name="Scope" Width="114" DockPanel.Dock="Right" Padding="9,7" Margin="8,0" SelectedIndex="0" SelectionChanged="Filter">
-<ComboBoxItem>全部设备</ComboBoxItem><ComboBoxItem>驱动缺失</ComboBoxItem><ComboBoxItem>驱动异常</ComboBoxItem><ComboBoxItem>可更新</ComboBoxItem><ComboBoxItem>已禁用</ComboBoxItem><ComboBoxItem>正常设备</ComboBoxItem><ComboBoxItem>已选择</ComboBoxItem><ComboBoxItem>网络设备</ComboBoxItem><ComboBoxItem>待确认</ComboBoxItem>
+<ComboBoxItem>全部状态</ComboBoxItem><ComboBoxItem>驱动缺失</ComboBoxItem><ComboBoxItem>驱动异常</ComboBoxItem><ComboBoxItem>可更新</ComboBoxItem><ComboBoxItem>已禁用</ComboBoxItem><ComboBoxItem>正常设备</ComboBoxItem><ComboBoxItem>已选择</ComboBoxItem><ComboBoxItem>网络设备</ComboBoxItem><ComboBoxItem>待确认</ComboBoxItem>
 </ComboBox>
 <Grid><TextBox Name="Search" AutomationProperties.Name="搜索设备" Style="{StaticResource DeviceSearch}" TextChanged="Filter"/>
 <TextBlock Text="搜索设备、类别、硬件 ID 或厂商" VerticalAlignment="Center" Margin="36,0,8,0" Foreground="#526B7C" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Search}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
@@ -46,6 +49,7 @@
 <TextBlock Name="Foot" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#405872"/>
 </DockPanel>
 <ProgressBar Height="4" DockPanel.Dock="Bottom" Name="Progress" Visibility="Collapsed" Foreground="#08786F"/>
+<Grid>
 <DataGrid Name="Table" Foreground="#20394B" AutoGenerateColumns="False" CanUserSortColumns="False" CanUserReorderColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EDF2F7" ColumnHeaderHeight="38" VirtualizingPanel.ScrollUnit="Item" ScrollViewer.CanContentScroll="True" RowHeight="40" Background="White" IsReadOnly="True" SelectionMode="Single" HorizontalScrollBarVisibility="Auto">
 <DataGrid.Resources>
 <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#DEF4F1"/>
@@ -79,4 +83,6 @@
 <DataGridTextColumn Header="版本 / 查询结果" Binding="{Binding Available}" Width="1.3*" MinWidth="106" ElementStyle="{StaticResource Clipped}"/>
 <DataGridTextColumn Header="驱动提供商" Binding="{Binding Provider}" Width="1.35*" MinWidth="115" ElementStyle="{StaticResource Clipped}"/>
 </DataGrid.Columns></DataGrid>
+<TextBlock Name="EmptyList" Visibility="Collapsed" IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12,38,12,0" Foreground="#476879" TextWrapping="Wrap"/>
+</Grid>
 </DockPanel></Window>

@@ -3,6 +3,7 @@ namespace DriverAssistant;
 
 public sealed record Device(string Id,string Name,string Category,string[] Hardware,string Provider,string Version,string Inf,int Code)
 {
+    public string? ParentId {get;init;}
     public bool Selected {get; set;}
     public string Available {get; set;}="—";
     public string SourceInfo {get; set;}="";
@@ -15,7 +16,7 @@ public sealed record Device(string Id,string Name,string Category,string[] Hardw
         Hardware.Any(x=>x.Contains("CC_02",StringComparison.OrdinalIgnoreCase));
     public string Status => Code switch {
         28=>"缺少驱动",22=>"已禁用",14=>"待重启",-1=>"待确认",
-        0 when Version.Length==0=>"待确认",0=>"正常",_=>$"异常 ({Code})"};
+        0 when DeviceScope.Uncertain(this)=>"待确认",0=>"正常",_=>$"异常 ({Code})"};
     public string Detail => $"{Id}\n{string.Join("\n",Hardware)}\n{Inf}";
 }
 public static class Inventory
@@ -39,7 +40,10 @@ public static class Inventory
             result.Add(new Device(key,obj["Name"] as string??key,obj["PNPClass"] as string??"未知",
                 [..obj["HardwareID"] as string[]??[],..obj["CompatibleID"] as string[]??[]],
                 driver.Provider??"",driver.Version??"",driver.Inf??"",
-                obj["ConfigManagerErrorCode"] is uint code?(int)code:-1));
+                obj["ConfigManagerErrorCode"] is uint code?(int)code:-1){
+                ParentId=string.Equals(obj["PNPClass"] as string,"AudioEndpoint",StringComparison.OrdinalIgnoreCase)
+                    ? DeviceScope.AudioParent(key) : null
+            });
         }
         return result.OrderBy(x=>x.Status=="正常").ThenBy(x=>x.Name).ToList();
     }

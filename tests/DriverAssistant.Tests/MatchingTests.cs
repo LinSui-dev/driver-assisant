@@ -65,7 +65,12 @@ public class MatchingTests
         Assert.All(drivers,x=>Assert.NotEmpty(x.Ids));
         var devices=Inventory.Scan();
         Assert.NotEmpty(devices);
+        foreach(var d in devices)Matching.Apply(d,[],"未联网");
+        var offline=devices.Count(DeviceScope.Managed);
         foreach(var d in devices)Matching.Apply(d,drivers,null);
+        Assert.All(devices.Where(x=>x.Code!=0 || x.HasUpdate),d=>Assert.True(DeviceScope.Managed(d)));
+        Assert.DoesNotContain(devices,d=>d.Selected);
+        Console.WriteLine($"Scope total={devices.Count}, offline simulation={offline}, online={devices.Count(DeviceScope.Managed)}, offers={drivers.Count}");
         Assert.All(devices,d=>Assert.False(string.IsNullOrWhiteSpace(d.SourceInfo)));
         Console.WriteLine("Windows Update: "+drivers.Count+" / "+string.Join(", ",devices.GroupBy(x=>x.Available).Select(x=>$"{x.Key}={x.Count()}")));
         Console.WriteLine("OEM: "+Matching.SupportPage());

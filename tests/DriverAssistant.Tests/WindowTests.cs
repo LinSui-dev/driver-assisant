@@ -33,8 +33,20 @@ public class WindowTests{
             Assert.All(devices,d=>Assert.False(d.Selected));
             for(int i=0;i<8;i++)devices.Add(new("cpu"+i,"Intel Core i5-1135G7 @ 2.40GHz","Processor",[],"Microsoft","10.0.26100.3575","cpu.inf",0));
             search.Text="CPU";
+            Assert.Empty(table.Items.Cast<ViewRow>());
+            var range=(ComboBox)w.FindName("DeviceRange");
+            range.SelectedIndex=1;
             Assert.Single(table.Items.Cast<ViewRow>());
             Assert.Equal(8,((ViewRow)table.Items[0]).Members.Length);
+            all.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            devices[0].Selected=true;
+            search.Clear();
+            range.SelectedIndex=0;
+            Assert.True(devices[0].Selected);
+            Assert.DoesNotContain(devices.Skip(4),d=>d.Selected);
+            Assert.Contains("8",((TextBlock)w.FindName("Notice")).Text);
+            search.Text="显卡";
+            Assert.Contains("隐藏 1",((TextBlock)w.FindName("Foot")).Text);
             search.Clear();
             ((TextBlock)w.FindName("Notice")).Text="扫描完成。双击设备查看详情。";
             foreach(var size in new[]{new Size(900,490),new Size(768,410),new Size(1280,640)}){
