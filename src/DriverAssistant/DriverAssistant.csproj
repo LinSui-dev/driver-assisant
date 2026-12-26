@@ -3,7 +3,14 @@
 <OutputType>WinExe</OutputType><TargetFramework>net11.0-windows</TargetFramework>
 <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>disable</ImplicitUsings>
 <PlatformTarget>x64</PlatformTarget><RuntimeIdentifier>win-x64</RuntimeIdentifier>
-<Product>驱动助手</Product><Company>DriverAssistant</Company><Version>0.1.0</Version>
+<ApplicationIcon>DriverAssistant.ico</ApplicationIcon>
+<ApplicationManifest>app.manifest</ApplicationManifest>
+<Product>驱动助手</Product><Company>DriverAssistant</Company><Version>0.2.2</Version>
+<!-- WPF owns the message loop; WinForms only provides NotifyIcon. -->
+<NoWarn>$(NoWarn);WFO0003</NoWarn>
 </PropertyGroup>
+<ItemGroup><Resource Include="DriverAssistant.ico"/></ItemGroup>
+<ItemGroup><EmbeddedResource Include="Intel.tsv"/></ItemGroup>
 <ItemGroup><PackageReference Include="System.Management" Version="8.0.0"/></ItemGroup>
+<ItemGroup><PackageReference Include="HtmlAgilityPack" Version="1.12.4"/></ItemGroup>
 </Project>

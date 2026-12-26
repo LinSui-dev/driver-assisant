@@ -29,10 +29,15 @@ public record IntelPackage(string Label,string Page,string Url,string Digest)
             await using(var output=File.Create(tmp)){
                 byte[] buf=new byte[131072];int read;
                 using var timeout=new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(30));
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                long next=0;
                 while((read=await input.ReadAsync(buf,timeout.Token))>0){
                     await output.WriteAsync(buf.AsMemory(0,read));
                     if(output.Position>2L*1024*1024*1024)throw new InvalidDataException("文件超限");
-                    progress.Report($"正在下载 {Label} · {output.Position/1048576} MB");
+                    if(timer.ElapsedMilliseconds>=next){
+                        next=timer.ElapsedMilliseconds+300;
+                        progress.Report($"正在下载 {Label} · {output.Position/1048576} / {response.Content.Headers.ContentLength/1048576} MB · {output.Position/1048576.0/Math.Max(.1,timer.Elapsed.TotalSeconds):F1} MB/s");
+                    }
                 }
             }
             if(!await Task.Run(()=>Verified(tmp)))throw new InvalidDataException("官网包校验失败");
@@ -79,6 +84,7 @@ public static class Sources
         var results=new List<Candidate>();
         foreach(var item in archive.Entries.Where(x=>x.Name.EndsWith(".inf",StringComparison.OrdinalIgnoreCase))){
             if(entry!=null && item.FullName!=entry)continue;
+            if(!Matching.ClientInf(item.FullName,Environment.OSVersion.Version.Build))continue;
             using var reader=new StreamReader(item.Open());
             var text=reader.ReadToEnd();
             string Field(string name)=>Regex.Match(text,@"(?im)^\s*"+name+@"\s*=\s*([^;\r\n]+)").Groups[1].Value.Trim();

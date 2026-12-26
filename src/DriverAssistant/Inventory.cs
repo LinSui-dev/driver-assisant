@@ -4,6 +4,13 @@ namespace DriverAssistant;
 public sealed record Device(string Id,string Name,string Category,string[] Hardware,string Provider,string Version,string Inf,int Code)
 {
     public bool Selected {get; set;}
+    public string Available {get; set;}="—";
+    public string SourceInfo {get; set;}="";
+    public string CatalogSummary {get; set;}="";
+    public string ResultLabel=>!HasUpdate && CatalogSummary!=""?CatalogSummary:Available;
+    public bool HasUpdate {get; set;}
+    public string SkipReason {get; set;}="尚未完成匹配";
+    public Offer? Offer {get; set;}
     public bool Network => Category.Equals("Net",StringComparison.OrdinalIgnoreCase) ||
         Hardware.Any(x=>x.Contains("CC_02",StringComparison.OrdinalIgnoreCase));
     public string Status => Code switch {

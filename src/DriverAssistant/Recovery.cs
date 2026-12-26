@@ -33,7 +33,7 @@ public static class Recovery
             if(info?.Id==id)yield return(Path.GetFileName(dir),info);
         }
     }
-    static void Save(Device d){
+    internal static void Save(Device d){
         if(!Exportable(d.Inf))throw new InvalidOperationException("当前驱动不是可导出的第三方 OEM 包，已暂停。");
         var dir=Path.Combine(Root,DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N"));
         var files=Path.Combine(dir,"files");
@@ -55,6 +55,11 @@ public static class Recovery
         if(!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
             throw new UnauthorizedAccessException("需要管理员权限。");
         if(args.Length!=7)throw new ArgumentException();
+        if(args[1]=="windows"){
+            Directory.CreateDirectory(Root);
+            if((File.GetAttributes(Root)&FileAttributes.ReparsePoint)!=0)throw new IOException("备份路径无效。");
+            return WindowsDrivers.Install(args[2],args[3]);
+        }
         var d=Current(args[2]);
         if(d.Version!=args[3]||d.Inf!=args[4])throw new InvalidOperationException("驱动已变动，请重新扫描。");
         Directory.CreateDirectory(Root);

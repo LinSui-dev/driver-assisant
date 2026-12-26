@@ -9,12 +9,13 @@ if($p.ExitCode){throw 'extract failed'}
 $orig=(Resolve-Path .tooling/publish).Path
 $files=Get-ChildItem $orig -Recurse -File
 if(!(Test-Path -LiteralPath "$root\$custom\Uninstall.exe")){throw 'Uninstaller missing'}
-foreach($name in 'portable',$custom){
+foreach($name in 'portable',$custom,'direct'){
+    $folder=if($name -eq 'direct'){Join-Path $PWD 'dist\DriverAssistant'}else{Join-Path $root $name}
     foreach($file in $files){
-        $copy=Join-Path "$root\$name" $file.FullName.Substring($orig.Length+1)
+        $copy=Join-Path "$folder" $file.FullName.Substring($orig.Length+1)
         if((Get-FileHash $file.FullName).Hash -ne (Get-FileHash $copy).Hash){throw $copy}
     }
-    $p=Start-Process -FilePath "$root\$name\DriverAssistant.exe" -ArgumentList '--check' -PassThru -WindowStyle Hidden -Wait
+    $p=Start-Process -FilePath "$folder\DriverAssistant.exe" -ArgumentList '--check' -PassThru -WindowStyle Hidden -Wait
     "$name matched $($files.Count) files, check exit=$($p.ExitCode)"
     if($p.ExitCode){throw 'scan failed'}
 }

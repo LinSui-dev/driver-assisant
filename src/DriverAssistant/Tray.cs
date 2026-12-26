@@ -62,6 +62,8 @@ public partial class MainWindow
         var exit=new Button{Content="完全退出",Padding=new Thickness(16,8,16,8)};
         panel.Children.Add(new TextBlock{Text="启动与关闭",FontSize=21,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,20)});
         panel.Children.Add(stay);panel.Children.Add(boot);
+        var language=new CheckBox{Content="使用英文设备类别",IsChecked=english,Margin=new Thickness(0,0,0,16)};
+        panel.Children.Add(language);
         panel.Children.Add(new TextBlock{Text="后台不会自动安装驱动。移动便携程序后请重新设置自启。",FontSize=12,Margin=new Thickness(0,0,0,22)});
         var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
         actions.Children.Add(exit);actions.Children.Add(save);panel.Children.Add(actions);
@@ -77,6 +79,7 @@ public partial class MainWindow
                 using var user=Registry.CurrentUser.CreateSubKey(Key);
                 user.SetValue("Resident",next.Resident?1:0);
                 settings=ReadSettings();
+                SetLanguage(language.IsChecked==true);
                 tray!.Visible=settings.Resident;
                 dialog.Close();
             }catch(Exception ex){MessageBox.Show(dialog,ex.Message);}

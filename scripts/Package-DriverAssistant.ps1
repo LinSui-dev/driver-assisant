@@ -29,4 +29,13 @@ $items | ForEach-Object {
 if($LASTEXITCODE){throw 'NSIS failed'}
 tar.exe -a -cf dist/DriverAssistant-Portable-x64.zip -C .tooling/publish .
 if($LASTEXITCODE){throw 'ZIP failed'}
+$direct=Join-Path $PWD 'dist\DriverAssistant'
+if(Test-Path -LiteralPath $direct){
+    if(!(Test-Path -LiteralPath "$direct\DriverAssistant.exe") -or
+        ((Get-Item -LiteralPath $direct).Attributes -band [IO.FileAttributes]::ReparsePoint)){
+        throw 'Unexpected output folder'
+    }
+    Move-Item -LiteralPath $direct -Destination (Join-Path .tooling ("previous-app-"+[guid]::NewGuid()))
+}
+Copy-Item -LiteralPath .tooling/publish -Destination $direct -Recurse
 Get-FileHash dist/DriverAssistant-Setup-x64.exe,dist/DriverAssistant-Portable-x64.zip | ForEach-Object {$_.Hash+'  '+[IO.Path]::GetFileName($_.Path)} | Set-Content dist/SHA256SUMS.txt -Encoding ascii

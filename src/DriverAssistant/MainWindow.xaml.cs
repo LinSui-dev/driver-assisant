@@ -1,10 +1,32 @@
-﻿namespace DriverAssistant;
+﻿using System.Windows.Controls;
+using Microsoft.Win32;
+namespace DriverAssistant;
 public partial class MainWindow : Window
 {
     List<Device> rows=[];
     Device[] Chosen=>rows.Where(x=>x.Selected).ToArray();
     public MainWindow(){
         InitializeComponent();
+        var area=SystemParameters.WorkArea;
+        MinWidth=Math.Min(MinWidth,area.Width);
+        MinHeight=Math.Min(MinHeight,area.Height);
+        Width=Math.Min(Width,area.Width);
+        Height=Math.Min(Height,area.Height);
+        var icon=System.Windows.Media.Imaging.BitmapDecoder.Create(
+            new Uri("pack://application:,,,/DriverAssistant;component/DriverAssistant.ico"),
+            System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
+            System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        Icon=icon.Frames.MaxBy(frame=>frame.PixelWidth);
+        Table.SizeChanged+=(_,_)=>{
+            var width=Math.Max(0,Table.ActualWidth-832);
+            Table.Columns[1].Width=205+width*.44;
+            Table.Columns[3].Width=108+width*.10;
+            Table.Columns[4].Width=111+width*.13;
+            Table.Columns[5].Width=111+width*.13;
+            Table.Columns[6].Width=117+width*.20;
+            var space=Table.ActualHeight-Table.ColumnHeaderHeight-(Table.ActualWidth<832 ? 17 : 0);
+            Table.RowHeight=Math.Clamp(Math.Floor(space/Math.Max(1,Math.Floor(space/39))),36,46);
+        };
         ConfigureTray();
         Loaded+=(_,_)=>{
             if(settings.Resident && Environment.GetCommandLineArgs().Contains("--tray"))Hide();
@@ -12,26 +34,41 @@ public partial class MainWindow : Window
         };
     }
     async void Refresh(object sender,RoutedEventArgs e)=>await Run(Scan);
+    int generation;
+    bool checking;
+    void SetChecking(bool active){
+        checking=active;
+        Rescan.IsEnabled=!active;
+        CheckProgress.Visibility=active ? Visibility.Visible : Visibility.Hidden;
+    }
     async Task Scan(){
+        var current=++generation;
+        SetChecking(false);
         Summary.Text="正在读取本机设备…";
         rows=await Task.Run(Inventory.Scan);
-        Summary.Text=$"在场设备  {rows.Count}      缺少驱动  {rows.Count(x=>x.Code==28)}      已禁用  {rows.Count(x=>x.Code==22)}      需关注  {rows.Count(x=>x.Status!="正常")}";
-        Notice.Text="检测完成。悬停查看硬件 ID，未勾选的设备将跳过。";
-        if(!Sources.Internet()){
+        bool online=Sources.Internet();
+        SetChecking(online);
+        var review=CheckPending();
+        foreach(var d in rows)Matching.Apply(d,[],online?"正在联网查询":"未联网");
+        if(!online){
             var net=rows.Where(d=>d.Network).ToArray();
-            Notice.Text=$"未检测到互联网 · 网络设备 {net.Length} 项，缺驱动 {net.Count(d=>d.Code==28)} 项，禁用 {net.Count(d=>d.Code==22)} 项。请检查连接，或导入 Intel 网卡 ZIP。";
+            Notice.Text=$"当前离线 · 网络设备 {net.Length} 项，缺驱动 {net.Count(d=>d.Code==28)} 项，禁用 {net.Count(d=>d.Code==22)} 项。请检查网络或从“更多”导入驱动。"+review;
             rows=rows.OrderByDescending(d=>d.Network).ToList();
+        }else{
+            Notice.Text="已完成本机检测，正在查询 Windows Update…"+review;
+            _=FindUpdates(current,review);
         }
-        var pending=PendingFile;
-        if(File.Exists(pending)){
-            var last=File.ReadAllLines(pending);
-            if(last.Length==2){
-                var found=rows.FirstOrDefault(x=>x.Id==last[0]);
-                var ok=found?.Code==0 && found.Version==last[1];
-                Notice.Text+=ok?"  上次操作复检通过。":$"  上次操作待重启或未通过复检，目标 {last[1]}。";
-                if(ok)File.Delete(pending);
-            }
-        }
+        UpdateList();
+    }
+    async Task FindUpdates(int current,string review){
+        List<Offer> offers=[];
+        string? error=null;
+        try{offers=await Task.Run(WindowsDrivers.Query).WaitAsync(TimeSpan.FromMinutes(3));}
+        catch(Exception ex){error="Windows Update 查询失败 · "+ex.Message;}
+        if(current!=generation)return;
+        SetChecking(false);
+        foreach(var d in rows)Matching.Apply(d,offers,error);
+        Notice.Text=(error??$"Windows Update 返回 {offers.Count} 条（含固件 {offers.Count(o=>o.Firmware)} 条） · 可更新 {rows.Count(d=>d.HasUpdate)} 项。可勾选后查找驱动包。")+review;
         UpdateList();
     }
     Device One(){
@@ -39,17 +76,7 @@ public partial class MainWindow : Window
         if(list.Length!=1)throw new InvalidOperationException("请只勾选一台目标设备，逐项确认驱动。");
         return list[0];
     }
-    async void Online(object sender,RoutedEventArgs e)=>await Run(async ()=>{
-        var d=One();
-        if(!d.Hardware.Any(x=>x.StartsWith(@"PCI\VEN_8086",StringComparison.OrdinalIgnoreCase)) || !d.Network)
-            throw new InvalidOperationException("当前自动匹配仅支持 Intel PCI 网卡。其他设备请使用整机厂商支持页。");
-        var choice=MessageBox.Show(this,"请选择 Intel 官方驱动包。\n是  ·  无线网卡 24.90.0\n否  ·  有线网卡 31.4（约 1.47 GB）\n取消  ·  返回清单","官网匹配",MessageBoxButton.YesNoCancel,MessageBoxImage.Question,MessageBoxResult.Cancel);
-        if(choice==MessageBoxResult.Cancel)return;
-        var source=choice==MessageBoxResult.Yes?IntelPackage.Wifi:IntelPackage.Wired;
-        Notice.Text="正在核对 Intel 官网目录…";
-        var path=await source.Download(new Progress<string>(s=>Notice.Text=s));
-        await Inspect(d,path);
-    });
+    async void Online(object sender,RoutedEventArgs e)=>await Run(()=>ProcessSelection(false));
     async void Import(object sender,RoutedEventArgs e)=>await Run(async ()=>{
         var d=One();
         var dialog=new Microsoft.Win32.OpenFileDialog{Title="导入 Intel 无线 24.90.0 或有线 31.4 完整 ZIP",Filter="Intel 官方包|*.zip"};
@@ -59,13 +86,14 @@ public partial class MainWindow : Window
         Notice.Text="正在验证来源、硬件 ID 和目录签名…";
         var options=await Task.Run(()=>Sources.Match(path,d));
         if(options.Count==0){Notice.Text="官方包中没有通过匹配的 x64 网卡驱动。";return;}
-        var best=options[0];
+        var best=options.FirstOrDefault(c=>Matching.ClientInf(c.Entry,Environment.OSVersion.Version.Build)
+            && (Environment.OSVersion.Version.Build<22000 || c.Entry.Contains("/W11/")))??options[0];
         Notice.Text=$"{d.Name}  ·  当前 {d.Version}  →  候选 {best.Version}  ·  {best.Entry}";
         if(MessageBox.Show(this,Notice.Text+"\n确认进入备份和安装流程？","Intel 官方包",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)
             await Elevate("install",d,path,best.Entry,best.Version);
     }
     static string PendingFile=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DriverAssistant","pending.txt");
-    async void BackupNow(object sender,RoutedEventArgs e)=>await Run(()=>Elevate("backup",One(),"","",""));
+    async void BackupNow(object sender,RoutedEventArgs e)=>await Run(()=>ProcessSelection(true));
     async void Restore(object sender,RoutedEventArgs e)=>await Run(async ()=>{
         var d=One();
         foreach(var item in Recovery.History(d.Id)){
@@ -78,17 +106,14 @@ public partial class MainWindow : Window
         Notice.Text="此设备没有更多可用的本机备份。";
     });
     async Task Elevate(string action,Device d,string file,string entry,string version){
-        var start=new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!){
-            Verb="runas",UseShellExecute=true,ArgumentList={"--service",action,d.Id,d.Version,d.Inf,file,entry}};
-        using var p=System.Diagnostics.Process.Start(start)!;
         Notice.Text="等待管理员确认及处理…";
-        await p.WaitForExitAsync();
-        if(p.ExitCode is 3 or 4){
-            Directory.CreateDirectory(Path.GetDirectoryName(PendingFile)!);
-            File.WriteAllLines(PendingFile,[d.Id,version]);
+        var code=await InvokeService(action,d.Id,d.Version,d.Inf,file,entry);
+        if(code is 3 or 4){
+            pending[d.Id]=version;
+            SavePending();
         }
         await Scan();
-        Notice.Text=p.ExitCode switch{
+        Notice.Text=code switch{
             0 when action=="backup"=>"备份已验证并保存至 "+Recovery.Root,
             0=>"操作完成，绑定版本及设备状态复检通过。",
             2=>"已取消。",3=>"需要重新启动电脑，重启后请再次打开驱动助手复检。",
@@ -99,21 +124,81 @@ public partial class MainWindow : Window
         PanelRoot.IsEnabled=false;
         try {await action();}
         catch(Exception ex){Notice.Text="操作未完成 · "+ex.Message;}
-        finally {PanelRoot.IsEnabled=true;}
+        finally {PanelRoot.IsEnabled=true;Progress.Visibility=Visibility.Collapsed;}
     }
-    void SelectShown(object sender,RoutedEventArgs e){
-        foreach(Device device in Table.Items) device.Selected=true;
+    bool english=Registry.GetValue(@"HKEY_CURRENT_USER\Software\DriverAssistant","EnglishCategories",0) is 1;
+    readonly HashSet<string> open=new(StringComparer.OrdinalIgnoreCase);
+    List<Device> visible=[];
+    void SetLanguage(bool value){
+        using var key=Registry.CurrentUser.CreateSubKey(Key);
+        key.SetValue("EnglishCategories",value?1:0);
+        english=value;
+        UpdateList();
+    }
+    void LanguageClick(object s,RoutedEventArgs e)=>SetLanguage(!english);
+    void OpenMenu(object sender,RoutedEventArgs e){
+        var b=(Button)sender;
+        b.ContextMenu.PlacementTarget=b;
+        b.ContextMenu.Placement=System.Windows.Controls.Primitives.PlacementMode.Custom;
+        b.ContextMenu.CustomPopupPlacementCallback=(popup,target,_)=>{
+            var x=target.Width-popup.Width+8; // shadow inset
+            return [
+                new(new Point(x,target.Height-4),System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal),
+                new(new Point(x,4-popup.Height),System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal)
+            ];
+        };
+        b.ContextMenu.IsOpen=true;
+    }
+    void SelectShown(object sender,RoutedEventArgs e)=>Select(visible);
+    void SelectRow(object sender,RoutedEventArgs e)=>Select(((ViewRow)((CheckBox)sender).DataContext).Members);
+    void Select(IReadOnlyList<Device> items){
+        var value=ViewRow.Selection(items)!=true;
+        foreach(var d in items)d.Selected=value;
         UpdateList();
     }
     void Clear(object s,RoutedEventArgs e){foreach(var d in rows)d.Selected=false;UpdateList();}
-    void Filter(object s,RoutedEventArgs e){if(Table!=null)UpdateList();}
+    void Filter(object s,RoutedEventArgs e){if(Table!=null && CategoryLanguage!=null)UpdateList();}
+    void Toggle(object sender,RoutedEventArgs e){
+        var item=(ViewRow)((FrameworkElement)sender).DataContext;
+        if(!open.Add(item.Key))open.Remove(item.Key);
+        UpdateList();
+    }
+    void DoubleClickRow(object s,System.Windows.Input.MouseButtonEventArgs e){
+        if(s is not DataGridRow {Item:ViewRow item})return;
+        if(item.Group)Toggle(s,e);else ShowDetails(item.First);
+    }
+    Device Focused(){
+        if(Chosen.Length==1)return One();
+        if(Table.SelectedItem is ViewRow row)return row.First;
+        if(Chosen.Length>1)throw new InvalidOperationException("已勾选多台设备，请点击要查询的设备行。");
+        return One();
+    }
+    void ShowDetails(Device d)=>MessageBox.Show(this,$"{d.Name}\n{d.Status} · {d.Category}\n当前版本 {d.Version} · {d.Provider}\n自动匹配 {d.Available}\n{d.CatalogSummary}\n{d.SourceInfo}\n\n{d.Detail}","设备详情");
+    async void Details(object s,RoutedEventArgs e)=>await Run(()=>{ShowDetails(Focused());return Task.CompletedTask;});
+    async void Support(object s,RoutedEventArgs e)=>await Run(()=>{
+        var route=(s as MenuItem)?.Tag as string;
+        string uri=route switch{
+            "computer"=>Matching.SupportPage()??throw new InvalidOperationException("未识别整机品牌，请选择设备支持页或微软目录。"),
+            "catalog"=>Matching.CatalogPage(Focused()),
+            _=>Matching.DevicePage(Focused())
+        };
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri){UseShellExecute=true});
+        return Task.CompletedTask;
+    });
     void UpdateList(){
+        CategoryLanguage.Content=english?"Class ⇄":"类别 ⇄";
         var query=Search.Text.Trim();
-        var shown=rows.Where(x=>(Scope.SelectedIndex switch {1=>x.Status!="正常",2=>x.Network,3=>x.Selected,_=>true}) &&
-            (x.Name+x.Detail+x.Provider).Contains(query,StringComparison.OrdinalIgnoreCase)).ToList();
-        Table.ItemsSource=shown;
-        SelectAllButton.IsEnabled=shown.Any(x=>!x.Selected);
-        ClearButton.IsEnabled=rows.Any(x=>x.Selected);
-        Foot.Text=$"显示 {shown.Count} 项    ·    已选 {Chosen.Length} 项（含隐藏项）    ·    可搜索设备名、硬件 ID 或厂商";
+        visible=rows.Where(x=>(Scope.SelectedIndex switch {
+            1=>x.Code==28,2=>x.Code is not (0 or 22 or 28 or -1),3=>x.HasUpdate,
+            4=>x.Code==22,5=>x.Status=="正常"&&!x.HasUpdate,6=>x.Selected,7=>x.Network,8=>x.Status=="待确认",_=>true}) &&
+            (x.Name+x.Detail+x.Provider+x.Category+Categories.Label(x.Category,false)).Contains(query,StringComparison.OrdinalIgnoreCase)).ToList();
+        var display=ViewRow.Build(visible,open,english).ToList();
+        Table.ItemsSource=display;
+        SelectAllButton.IsEnabled=visible.Count>0;
+        SelectAllButton.IsChecked=ViewRow.Selection(visible);
+        Install.IsEnabled=Chosen.Length>0 && !checking;
+        var bytes=WorkItem.Plan(rows).Where(x=>x.Reason=="").Sum(x=>x.Package!.Bytes);
+        Summary.Text=$"设备 {rows.Count}     正常 {rows.Count(x=>x.Status=="正常"&&!x.HasUpdate)}     需关注 {rows.Count(x=>x.Status!="正常")}     可更新 {rows.Count(x=>x.HasUpdate)}";
+        Foot.Text=$"显示 {display.Count(x=>x.Child==0)} 组  /  {visible.Count} 个实例    ·    已选 {Chosen.Length} 项（含隐藏项）    ·    预计下载 {SizeText(bytes)}";
     }
 }
