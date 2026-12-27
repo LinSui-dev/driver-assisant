@@ -1,5 +1,6 @@
 ﻿using System.Windows.Controls;
 using Microsoft.Win32;
+using System.Threading;
 namespace DriverAssistant;
 public partial class MainWindow : Window
 {
@@ -35,6 +36,13 @@ public partial class MainWindow : Window
     }
     async void Refresh(object sender,RoutedEventArgs e)=>await Run(Scan);
     int generation;
+    CancellationTokenSource? lookup;
+    void StopLookup(){
+        lookup?.Cancel();
+        lookup=null;
+        foreach(var d in rows.Where(x=>x.CatalogSummary is "目录查询中" or "等待查询"))
+            d.CatalogSummary="目录未查完";
+    }
     bool checking;
     void SetChecking(bool active){
         checking=active;
@@ -42,6 +50,7 @@ public partial class MainWindow : Window
         CheckProgress.Visibility=active ? Visibility.Visible : Visibility.Hidden;
     }
     async Task Scan(){
+        StopLookup();
         var current=++generation;
         SetChecking(false);
         Summary.Text="正在读取本机设备…";
@@ -56,20 +65,68 @@ public partial class MainWindow : Window
             rows=rows.OrderByDescending(d=>d.Network).ToList();
         }else{
             Notice.Text="已完成本机检测，正在查询 Windows Update…"+review;
-            _=FindUpdates(current,review);
+            lookup=new CancellationTokenSource();
+            _=FindUpdates(current,review,lookup);
         }
         UpdateList();
     }
-    async Task FindUpdates(int current,string review){
+    async Task FindUpdates(int current,string review,CancellationTokenSource session){
+        using var lifetime=session;
         List<Offer> offers=[];
         string? error=null;
-        try{offers=await Task.Run(WindowsDrivers.Query).WaitAsync(TimeSpan.FromMinutes(3));}
+        var windows=Task.Run(WindowsDrivers.Query).WaitAsync(TimeSpan.FromMinutes(3));
+        // A missing device can use a safe catalog key even while the WU service is busy.
+        var urgent=LookupGroups(CatalogPlan.Automatic(rows.Where(d=>d.Code==28).ToList()),
+            "正在优先检索缺失驱动",session);
+        try{offers=await windows;}
         catch(Exception ex){error="Windows Update 查询失败 · "+ex.Message;}
-        if(current!=generation)return;
+        if(current!=generation){await urgent;return;}
         SetChecking(false);
         foreach(var d in rows)Matching.Apply(d,offers,error);
-        Notice.Text=(error??$"Windows Update 返回 {offers.Count} 条（含固件 {offers.Count(o=>o.Firmware)} 条） · 可更新 {rows.Count(d=>d.HasUpdate)} 项。可勾选后查找驱动包。")+review;
+        var summary=(error??$"可安装更新 {rows.Count(d=>d.HasUpdate)} 项 · 缺少驱动 {rows.Count(d=>d.Code==28)} 项")+review;
+        if(urgent.IsCompleted && !session.IsCancellationRequested)Notice.Text=summary;
         UpdateList();
+        await urgent;
+        if(session.IsCancellationRequested || current!=generation)return;
+        try{
+            await LookupGroups(CatalogPlan.Automatic(rows),summary,session);
+            if(!session.IsCancellationRequested){
+                int found=rows.Count(x=>x.CatalogHits is {Count:>0});
+                int failures=rows.Count(x=>x.CatalogError!="");
+                Notice.Text=$"{summary} · {found} 台设备有目录候选包"+
+                    (failures>0?$" · {failures} 台查询失败，可重试":"")+
+                    (found>0?" · 点击“查找驱动包”核对并下载":"");
+            }
+        }finally{
+            if(lookup==session)lookup=null;
+            if(current==generation)UpdateList();
+        }
+    }
+    async Task LookupGroups(CatalogPlan plan,string summary,CancellationTokenSource session){
+        try{
+            foreach(var group in plan.Groups)
+                foreach(var d in group.Members)d.CatalogSummary="等待查询";
+            string progress="";
+            var catalog=new DriverCatalog{Waiting=seconds=>{
+                if(!session.IsCancellationRequested)
+                    Notice.Text=seconds==0?progress:$"微软目录限流，{seconds} 秒后自动继续 · 已查到的包可在“查找驱动包”查看";
+            }};
+            for(int i=0;i<plan.Groups.Length;i++){
+                var group=plan.Groups[i];
+                session.Token.ThrowIfCancellationRequested();
+                foreach(var d in group.Members)d.CatalogSummary="目录查询中";
+                Notice.Text=progress=$"{summary} · 正在查找候选包 {i+1}/{plan.Groups.Length} · {group.Members[0].Name}";
+                UpdateList();
+                await group.Query((d,ct)=>catalog.Find(d,Environment.OSVersion.Version.Build,ct),session.Token);
+            }
+            if(!session.IsCancellationRequested)UpdateList();
+        }catch(OperationCanceledException) when(session.IsCancellationRequested){}
+        catch(Exception ex){
+            if(!session.IsCancellationRequested){
+                Notice.Text=DriverCatalog.Describe(ex)+" 可通过“查找驱动包”继续。";
+                StopLookup();
+            }
+        }
     }
     Device One(){
         var list=Chosen;
@@ -203,7 +260,9 @@ public partial class MainWindow : Window
             4=>x.Code==22,5=>x.Status=="正常"&&!x.HasUpdate,6=>x.Selected,7=>x.Network,8=>x.Status=="待确认",_=>true}) &&
             (x.Name+x.Detail+x.Provider+x.Category+Categories.Label(x.Category,false)).Contains(query,StringComparison.OrdinalIgnoreCase)).ToList();
         var display=ViewRow.Build(visible,open,english).ToList();
+        var active=Table.SelectedItem as ViewRow;
         Table.ItemsSource=display;
+        if(active!=null)Table.SelectedItem=display.FirstOrDefault(x=>x.First.Id==active.First.Id && x.Group==active.Group);
         EmptyList.Visibility=visible.Count==0 && rows.Count>0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyList.Text=scope.Count==0 ? "当前没有需要单独管理的设备，请在顶栏切换到“全部设备”。" : "没有符合条件的设备，请调整搜索词或筛选条件。";
         SelectAllButton.IsEnabled=visible.Count>0;

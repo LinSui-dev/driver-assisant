@@ -3,6 +3,66 @@ using Xunit;
 namespace DriverAssistant.Tests;
 public class ScopeTests
 {
+    [Fact] public async Task MissingFirstEvenWithoutBindingAndReuseWithoutInstall(){
+        var missing=Net with {Id="missing",Category="未知",Code=28,Inf="",Version="",Hardware=[@"PCI\VEN_1234&DEV_0001"]};
+        var noKey=missing with {Id="nosafeid",Hardware=[]};
+        var offered=Net with {Id="offered",HasUpdate=true};
+        var inventory=new List<Device>{Net,Cpu(),offered,noKey,missing};
+        var plan=CatalogPlan.Automatic(inventory);
+        Assert.Equal(2,plan.Groups.Length);
+        Assert.Same(missing,plan.Groups[0].Members[0]);
+        Assert.Equal("缺少型号 ID",noKey.ResultLabel);
+        var candidate=new CatalogItem(Guid.NewGuid(),"Driver","Windows 11",new Version(2,0),123);
+        await plan.Groups[0].Query((d,_)=>Task.FromResult(new List<(CatalogItem,string)>{(candidate,d.Hardware[0])}),default);
+        Assert.Equal("缺少驱动",missing.Status);
+        Assert.Contains("目录",missing.ResultLabel);
+        Assert.False(missing.HasUpdate);
+        Assert.False(missing.Selected);
+        missing.Selected=true;
+        Assert.Contains("候选包",Assert.Single(WorkItem.Plan(inventory)).Reason);
+        var manual=new CatalogPlan([missing],inventory);
+        Assert.Empty(manual.Pending());
+        Assert.Equal(candidate,Assert.Single(manual.Groups[0].Matches).Item);
+        Assert.Single(CatalogPlan.Automatic(inventory).Groups);
+        await plan.Groups[1].Query((_,_)=>Task.FromResult(new List<(CatalogItem,string)>()),default);
+        Assert.Empty(CatalogPlan.Automatic(inventory).Groups);
+    }
+    [Theory]
+    [InlineData("HIDClass","input.inf")]
+    [InlineData("HIDClass","mtconfig.inf")]
+    [InlineData("System","ChargeArbitration.inf")]
+    [InlineData("System","compositebus.inf")]
+    [InlineData("PrintQueue","printqueue.inf")]
+    [InlineData("Net","netrasa.inf")]
+    [InlineData("UCM","ucmucsiacpiclient.inf")]
+    [InlineData("SoftwareComponent","oem42.inf")]
+    public void AuxiliaryDevicesReturnWhenActionable(string category,string inf){
+        var d=Cpu() with {Category=category,Inf=inf};
+        Assert.False(DeviceScope.Managed(d));
+        Assert.Contains("仅在全部设备",DeviceScope.Explain(d,[d]));
+        foreach(int code in new[]{28,22,14,10,-1})Assert.True(DeviceScope.Managed(d with {Code=code}));
+        Assert.True(DeviceScope.Managed(d with {HasUpdate=true}));
+        Assert.True(DeviceScope.Managed(d with {Inf=""}));
+    }
+
+    [Fact] public void RootAndInputDoNotHideRealFailuresOrPhysicalAdapters(){
+        var root=Cpu() with {Id=@"HTREE\ROOT\0",Category="未知",Inf="",Version=""};
+        Assert.False(DeviceScope.Managed(root));
+        Assert.Equal("正常",root.Status);
+        Matching.Apply(root,[],null);
+        Assert.Equal("系统管理",root.Available);
+        Assert.True(DeviceScope.Managed(root with {Id=@"ROOT\UNKNOWN\0"}));
+        Assert.True(DeviceScope.Managed(root with {Code=28}));
+        var pad=Net with {Category="Mouse",Provider="ELAN",Hardware=[@"HID\VID_1234&PID_1234"]};
+        Assert.False(DeviceScope.Managed(pad));
+        Assert.Empty(DeviceScope.Skip(pad));
+        Assert.False(DeviceScope.Managed(Net with {Id=@"ROOT\NET\001"}));
+        Assert.False(DeviceScope.Managed(Net with {Category="System"}));
+        Assert.True(DeviceScope.Managed(Net with {Category="System",Code=28}));
+        Assert.True(DeviceScope.Managed(Net with {Category="System",HasUpdate=true}));
+        foreach(var category in new[]{"Net","Display","MEDIA","Bluetooth","SCSIAdapter"})
+            Assert.True(DeviceScope.Managed(Net with {Category=category,Available="无推送"}));
+    }
     static Device Cpu() => new("cpu","CPU","Processor",[],"Microsoft","1.0","cpu.inf",0);
     static Device Net => Cpu() with {Id="net",Category="Net",Hardware=[@"PCI\VEN_1234&DEV_1234"],Inf="oem1.inf"};
     [Fact] public void RolesAndExceptions(){

@@ -36,6 +36,7 @@ public partial class MainWindow
             if(settings.Resident){e.Cancel=true;Hide();}
         };
         Closed+=(_,_)=>{
+            StopLookup();
             tray.Visible=false;
             tray.ContextMenuStrip.Dispose();
             tray.Icon?.Dispose();

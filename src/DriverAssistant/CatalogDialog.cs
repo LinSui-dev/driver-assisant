@@ -14,8 +14,12 @@ public partial class MainWindow
             Report("无需检索驱动包",plan.Preview,false);
             return;
         }
+        if(lookup!=null){
+            StopLookup();
+            Notice.Text="已暂停后台目录检索。可在查找窗口继续检索所选设备。";
+        }
         var dialog=new CatalogWindow{Owner=this,Icon=Icon,Width=Math.Min(880,ActualWidth),Height=Math.Min(580,ActualHeight)};
-        dialog.Info.Text=plan.Preview+"\n仅提交型号 ID，不提交序列号。每型号最多列出目录首屏的 3 个候选，仅供下载，版本更高不代表适合替换。";
+        dialog.Info.Text=plan.Preview+"\n仅提交型号 ID 和 Windows 大版本，不提交序列号。每型号最多列出 3 个候选，仅供下载，版本更高不代表适合替换。";
         var list=dialog.Results;
         var status=dialog.Status;
         var bar=dialog.Bar;
@@ -40,6 +44,15 @@ public partial class MainWindow
             };
             list.Items.Add(new ListBoxItem{Content=row,Tag=item});
         }
+        void ShowGroup(CatalogGroup group){
+            var d=group.Members[0];
+            if(group.Error!=null)Add(d.Name,"查询失败 · "+group.Error);
+            else if(group.Matches.Count==0)Add(d.Name,"目录未命中 · 可从“更多”查看厂商官网。");
+            foreach(var (item,id) in group.Matches){
+                var comparison=string.Join(" / ",group.Members.Select(x=>item.Compare(x.Version)).Distinct());
+                Add($"{d.Name}  ·  {comparison}",$"{item.Title}\n{id}",item);
+            }
+        }
         async Task Execute(Func<CancellationToken,Task> work){
             if(operation!=null)return;
             using var source=new CancellationTokenSource();
@@ -56,26 +69,26 @@ public partial class MainWindow
             dialog.EmptyState.Visibility=Visibility.Collapsed;
             var pending=plan.Pending();
             var targets=pending.Length>0 ? pending : plan.Groups;
-            var catalog=new DriverCatalog();
+            foreach(var target in targets)target.Reset();
+            list.Items.Clear();
+            foreach(var done in plan.Groups.Except(targets))ShowGroup(done);
+            string progress="";
+            var catalog=new DriverCatalog{
+                Waiting=seconds=>status.Text=seconds==0 ? progress :
+                    $"微软目录限制了请求频率，{seconds} 秒后自动继续。可取消，已完成的结果会保留。"
+            };
             try{
                 for(int i=0;i<targets.Length;i++){
                     var group=targets[i];
-                    status.Text=$"正在查询 {i+1}/{targets.Length} · {group.Members[0].Name}";
+                    status.Text=progress=$"正在查询 {i+1}/{targets.Length} · {group.Members[0].Name}";
                     await group.Query((d,ct)=>catalog.Find(d,Environment.OSVersion.Version.Build,ct),token);
+                    ShowGroup(group);
                     bar.Value=(double)(i+1)/targets.Length;
                 }
                 status.Text=plan.Summary;
+            }catch(CatalogThrottledException ex){
+                status.Text=ex.Message+$" 剩余 {plan.Pending().Length} 个型号待查询。";
             }finally{
-                list.Items.Clear();
-                foreach(var group in plan.Groups.Where(g=>g.Completed)){
-                    var d=group.Members[0];
-                    if(group.Error!=null)Add(d.Name,"查询失败 · "+group.Error);
-                    else if(group.Matches.Count==0)Add(d.Name,"目录未命中 · 可从“更多”查看厂商官网。");
-                    foreach(var (item,id) in group.Matches){
-                        var comparison=string.Join(" / ",group.Members.Select(x=>item.Compare(x.Version)).Distinct());
-                        Add($"{d.Name}  ·  {comparison}",$"{item.Title}\n{id}",item);
-                    }
-                }
                 search.Content=plan.Groups.Any(g=>!g.Completed)?"继续搜索":plan.Pending().Length>0?"重试失败项":"重新搜索";
             }
         });
@@ -105,6 +118,13 @@ public partial class MainWindow
                 status.Text="大小与 SHA-256 校验通过，未安装。已保存到 "+picker.FileName;
             });
         };
+        if(plan.Groups.Any(g=>g.Completed)){
+            dialog.EmptyState.Visibility=Visibility.Collapsed;
+            foreach(var done in plan.Groups.Where(g=>g.Completed))ShowGroup(done);
+            int left=plan.Pending().Length;
+            search.Content=left==0?"重新搜索":"继续搜索";
+            status.Text=left==0?plan.Summary:$"已加载本次扫描结果，还有 {left} 个型号待检索。";
+        }
         dialog.ShowDialog();
         UpdateList();
     }

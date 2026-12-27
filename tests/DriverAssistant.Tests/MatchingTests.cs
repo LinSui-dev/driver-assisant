@@ -6,6 +6,19 @@ public class MatchingTests
     const string Gpu=@"PCI\VEN_10DE&DEV_1234";
     static Device Display(string id)=>new(id,"Display","Display",[Gpu],"Vendor","1.0","oem1.inf",0);
     static readonly Offer Update=new("update","Vendor - Display - 2.0","2.0",[Gpu],500);
+    [Fact] public void MissingWithoutClassOrBoundVersionCanReceiveAnOffer(){
+        var d=Display("missing") with {Category="未知",Version="",Inf="",Provider="",Code=28};
+        Matching.Apply(d,[],null);
+        Assert.Equal("缺少驱动",d.Status);
+        Assert.Single(CatalogPlan.Automatic([d]).Groups);
+        Matching.Apply(d,[Update],null);
+        Assert.True(d.HasUpdate);
+        Assert.Equal("2.0",d.ResultLabel);
+        Assert.Empty(CatalogPlan.Automatic([d]).Groups);
+        Assert.False(d.Selected);
+        d.Selected=true;
+        Assert.Empty(Assert.Single(WorkItem.Plan([d])).Reason);
+    }
     [Fact] public void MatchAnyClass(){
         var d=Display("1");
         Assert.Equal(Update.Key,Matching.Find(d,[Update])?.Key);
@@ -69,6 +82,8 @@ public class MatchingTests
         var offline=devices.Count(DeviceScope.Managed);
         foreach(var d in devices)Matching.Apply(d,drivers,null);
         Assert.All(devices.Where(x=>x.Code!=0 || x.HasUpdate),d=>Assert.True(DeviceScope.Managed(d)));
+        Console.WriteLine("Visible classes: "+string.Join(", ",devices.Where(DeviceScope.Managed)
+            .GroupBy(d=>d.Category).Select(g=>$"{g.Key}={g.Count()}")));
         Assert.DoesNotContain(devices,d=>d.Selected);
         Console.WriteLine($"Scope total={devices.Count}, offline simulation={offline}, online={devices.Count(DeviceScope.Managed)}, offers={drivers.Count}");
         Assert.All(devices,d=>Assert.False(string.IsNullOrWhiteSpace(d.SourceInfo)));

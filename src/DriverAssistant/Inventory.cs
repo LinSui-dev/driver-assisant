@@ -8,6 +8,8 @@ public sealed record Device(string Id,string Name,string Category,string[] Hardw
     public string Available {get; set;}="—";
     public string SourceInfo {get; set;}="";
     public string CatalogSummary {get; set;}="";
+    public string CatalogError {get; set;}="";
+    public List<(CatalogItem Item,string Id)>? CatalogHits {get;set;}
     public string ResultLabel=>!HasUpdate && CatalogSummary!=""?CatalogSummary:Available;
     public bool HasUpdate {get; set;}
     public string SkipReason {get; set;}="尚未完成匹配";
@@ -17,7 +19,7 @@ public sealed record Device(string Id,string Name,string Category,string[] Hardw
     public string Status => Code switch {
         28=>"缺少驱动",22=>"已禁用",14=>"待重启",-1=>"待确认",
         0 when DeviceScope.Uncertain(this)=>"待确认",0=>"正常",_=>$"异常 ({Code})"};
-    public string Detail => $"{Id}\n{string.Join("\n",Hardware)}\n{Inf}";
+    public string Detail => $"{Id}\n{string.Join("\n",Hardware)}\n{Inf}"+(CatalogError==""?"":"\n目录查询失败 · "+CatalogError);
 }
 public static class Inventory
 {

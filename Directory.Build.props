@@ -2,7 +2,7 @@
   <PropertyGroup>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <VersionPrefix>0.2.3</VersionPrefix>
+    <VersionPrefix>1.0.0</VersionPrefix>
     <Company>DriverAssistant</Company>
   </PropertyGroup>
 </Project>

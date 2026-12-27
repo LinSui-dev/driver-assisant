@@ -15,8 +15,13 @@ public record CatalogItem(Guid Id,string Title,string Product,Version Version,lo
         Version==current?"同版":Version>current?"版本更高":"旧版";
 }
 public record CatalogFile(Uri Url,byte[] Digest);
+public sealed class CatalogThrottledException() : Exception("微软目录限制了搜索频率，请稍后继续。");
+
 public sealed class DriverCatalog
 {
+    static readonly SemaphoreSlim Gate=new(1,1);
+    static long resumeAfter;
+    public Action<int>? Waiting {get;init;}
     const string Root="https://www.catalog.update.microsoft.com/";
     static readonly HttpClient Pages=new(new HttpClientHandler{AllowAutoRedirect=false,AutomaticDecompression=DecompressionMethods.All}){
         Timeout=TimeSpan.FromSeconds(20),MaxResponseContentBufferSize=8*1024*1024
@@ -39,7 +44,17 @@ public sealed class DriverCatalog
                 result.Add(match.Groups[1].Value);
             }else if(Regex.IsMatch(id,@"^(ACPI\\[A-Z0-9]{6,9}|BTH\\MS_[A-Z0-9_]{2,24})$"))result.Add(id);
         }
-        return result.Distinct().OrderByDescending(x=>x.Length).Take(3).ToArray();
+        var keys=result.Distinct().OrderByDescending(x=>x.Length).ToArray();
+        return keys.Length<=3 ? keys : [keys[0],keys[1],keys[^1]];
+    }
+    internal static IEnumerable<string> Searches(Device device,int build){
+        var keys=Keys(device);
+        if(keys.Length==0)yield break;
+        var model=keys[^1];
+        yield return model+(build>=22000?" Windows 11":" Windows 10");
+        foreach(var key in keys.Where(x=>x.Contains("&SUBSYS_") && !x.Contains("&REV_")))yield return key;
+        yield return model;
+        foreach(var key in keys.Where(x=>x!=model && (!x.Contains("&SUBSYS_") || x.Contains("&REV_"))))yield return key;
     }
     static HtmlDocument Parse(string html){
         var doc=new HtmlDocument();
@@ -63,6 +78,7 @@ public sealed class DriverCatalog
     }
     public static List<CatalogItem> Results(string html,int build){
         var doc=Parse(html);
+        if(doc.GetElementbyId("ctl00_catalogBody_searchThrottled")!=null)throw new CatalogThrottledException();
         if(doc.GetElementbyId("ctl00_catalogBody_noResultText")!=null)return [];
         var entries=doc.DocumentNode.SelectNodes("//tr[contains(@id,'_R')]");
         if(entries==null)throw new InvalidDataException("目录返回格式异常，无法确认结果。");
@@ -93,27 +109,83 @@ public sealed class DriverCatalog
             x.StartsWith("ACPI\\",StringComparison.OrdinalIgnoreCase) || x.StartsWith("BTH\\",StringComparison.OrdinalIgnoreCase)));
     }
     async Task<string> Get(string url,CancellationToken token){
-        if(cache.TryGetValue(url,out var body))return body;
         token.ThrowIfCancellationRequested();
-        body=await Pages.GetStringAsync(url,token);
-        if(cache.Count<64)cache[url]=body;
-        return body;
+        if(cache.TryGetValue(url,out var body))return body;
+        await Gate.WaitAsync(token);
+        try{
+            for(int attempt=0;;attempt++){
+                bool notified=false;
+                while(resumeAfter>Environment.TickCount64){
+                    notified=true;
+                    Waiting?.Invoke((int)Math.Ceiling((resumeAfter-Environment.TickCount64)/1000.0));
+                    await Task.Delay(1000,token);
+                }
+                if(notified)Waiting?.Invoke(0);
+                try{
+                    using var response=await Pages.GetAsync(url,token);
+                    if(response.StatusCode==HttpStatusCode.TooManyRequests ||
+                       response.StatusCode==HttpStatusCode.ServiceUnavailable && response.Headers.RetryAfter!=null){
+                        var retry=response.Headers.RetryAfter;
+                        var wait=retry?.Delta ?? (retry?.Date-DateTimeOffset.UtcNow) ?? TimeSpan.FromMinutes(2);
+                        resumeAfter=Environment.TickCount64+(long)Math.Max(1000,wait.TotalMilliseconds);
+                        throw new CatalogThrottledException();
+                    }
+                    response.EnsureSuccessStatusCode();
+                    body=await response.Content.ReadAsStringAsync(token);
+                    if(body.Contains("ctl00_catalogBody_searchThrottled",StringComparison.OrdinalIgnoreCase)
+                        && Parse(body).GetElementbyId("ctl00_catalogBody_searchThrottled")!=null){
+                        resumeAfter=Environment.TickCount64+120000;
+                        throw new CatalogThrottledException();
+                    }
+                    if(cache.Count<64)cache[url]=body;
+                    return body;
+                }catch(CatalogThrottledException) when(attempt==0 && Waiting!=null && resumeAfter-Environment.TickCount64<=180000){
+                    // Retry once after the service cooldown. Cancellation interrupts the wait.
+                }catch(HttpRequestException ex) when(attempt==0 && ex.StatusCode is HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout or HttpStatusCode.ServiceUnavailable){
+                    await Task.Delay(1500,token);
+                }
+            }
+        }finally{Gate.Release();}
     }
-    public async Task<List<(CatalogItem Item,string Id)>> Find(Device d,int build,CancellationToken token){
+    public Task<List<(CatalogItem Item,string Id)>> Find(Device d,int build,CancellationToken token)
+        => FindPages(d,build,token,Get);
+    internal static async Task<List<(CatalogItem Item,string Id)>> FindPages(Device d,int build,CancellationToken token,
+        Func<string,CancellationToken,Task<string>> get){
         var matches=new List<(CatalogItem,string)>();
         var seen=new HashSet<Guid>();
-        foreach(var key in Keys(d)){
-            var page=await Get(Root+"Search.aspx?q="+Uri.EscapeDataString(key),token);
-            foreach(var item in Results(page,build).Where(x=>!seen.Contains(x.Id)).Take(6)){
+        Exception? failure=null;
+        foreach(var key in Searches(d,build).Distinct()){
+            List<CatalogItem> candidates;
+            try{
+                var page=await get(Root+"Search.aspx?q="+Uri.EscapeDataString(key),token);
+                candidates=Results(page,build);
+            }catch(InvalidDataException ex){failure=ex;continue;}
+            catch(Exception ex) when(!token.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException){
+                throw new InvalidDataException("型号搜索失败 · "+Describe(ex),ex);
+            }
+            foreach(var item in candidates.Where(x=>!seen.Contains(x.Id)).Take(25)){
                 seen.Add(item.Id);
-                var id=MatchDetails(await Get(item.Details,token),d);
-                if(id!=null)matches.Add((item,id));
+                try{
+                    var id=MatchDetails(await get(item.Details,token),d);
+                    if(id!=null)matches.Add((item,id));
+                }catch(CatalogThrottledException) when(matches.Count>0){return matches;}
+                catch(Exception ex) when(!token.IsCancellationRequested && ex is InvalidDataException or HttpRequestException or OperationCanceledException){
+                    failure=new InvalidDataException("候选详情核对失败 · "+Describe(ex),ex);
+                    if(ex is OperationCanceledException or HttpRequestException {StatusCode:null})break;
+                }
                 if(matches.Count==3)break;
             }
             if(matches.Count>0)break;
         }
+        if(matches.Count==0 && failure!=null)throw failure;
         return matches;
     }
+    public static string Describe(Exception ex)=>ex switch{
+        OperationCanceledException or TimeoutException=>"连接超时，请稍后重试。",
+        HttpRequestException {StatusCode:{} code}=>$"微软目录响应 HTTP {(int)code}，请稍后重试。",
+        HttpRequestException=>"无法连接微软目录，请检查网络或代理。",
+        _=>ex.Message
+    };
     public static CatalogFile ReadFile(string html){
         static string Field(string text,string name){
             var found=Regex.Matches(text,@"downloadInformation\[0\]\.files\[\d+\]\."+name+@"\s*=\s*'([^']+)'");

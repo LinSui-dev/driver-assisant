@@ -101,9 +101,12 @@ public static class Matching
                 && older<installed=>("本机较新","目录版本低于本机版本，已跳过降级。"),
             _ when review!=null=>("需核对","有匹配记录，但无法确认版本或安装条件。"),
             _ when error!=null=>("未查询",error),
-            {Code:28}=>("未找到驱动","设备缺少驱动，已查询的来源没有返回适用包。请查看整机厂商支持页。"),
+            {Code:28}=>("无自动安装包","设备缺少驱动，自动安装来源没有适用包。可核对目录候选或整机厂商支持页。"),
             _=>("无推送","Windows Update 未返回此设备的适用更新，内置 Intel 网卡目录也未命中。如需备选或重装包，请点击“查找驱动包”。")
         };
+        if(d.Code==0 && !d.HasUpdate && label is "无推送" or "缺少 ID" &&
+            DeviceScope.SystemRole(d) is {Length:>0} role)
+            (label,reason)=("系统管理",role);
         d.Available=label;
         d.SkipReason=reason;
         d.SourceInfo=reason+source+(review!=null && error!=null?"\n"+error:"");

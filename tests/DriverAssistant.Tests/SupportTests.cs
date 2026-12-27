@@ -31,7 +31,7 @@ public class SupportTests
         Assert.Equal("无推送",d.Available);
         var missing=d with{Code=28};
         Matching.Apply(missing,[],null);
-        Assert.Equal("未找到驱动",missing.Available);
+        Assert.Equal("无自动安装包",missing.Available);
         var unknown=d with{Hardware=[]};
         Matching.Apply(unknown,[],null);
         Assert.Equal("缺少 ID",unknown.Available);

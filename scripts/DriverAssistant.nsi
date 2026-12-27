@@ -42,7 +42,7 @@ Section
   CreateShortcut "$SMPROGRAMS\驱动助手.lnk" "$INSTDIR\DriverAssistant.exe"
   CreateShortcut "$DESKTOP\驱动助手.lnk" "$INSTDIR\DriverAssistant.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DriverAssistant" "DisplayName" "驱动助手"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DriverAssistant" "DisplayVersion" "0.2.3"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DriverAssistant" "DisplayVersion" "1.0.0"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DriverAssistant" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   done:
 SectionEnd

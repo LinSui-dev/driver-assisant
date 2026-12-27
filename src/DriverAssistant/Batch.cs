@@ -15,7 +15,8 @@ public record WorkItem(string Key,Device[] Members,string Reason)
                 string issue="";
                 if(backup){
                     if(!Recovery.Exportable(first.Inf))issue="无可导出驱动";
-                }else if(first.Offer is not {} offer)issue=first.SkipReason;
+                }else if(first.Offer is not {} offer)issue=first.CatalogHits is {Count:>0}
+                    ?"仅有目录候选包，请在“查找驱动包”核对并下载，不能直接安装。":first.SkipReason;
                 else if(devices.Any(d=>!BatchRules.CanBackup(d)))issue="无法备份原驱动";
                 else if(inventory.Any(d=>!d.Selected && offer.Fits(d)))issue="该更新还影响未选设备，请切换至“全部设备”核查。";
                 else if(offer.Intel==null){
